@@ -16,6 +16,7 @@ from typing import Any, Protocol
 import tinytuya
 from pydantic import BaseModel, TypeAdapter
 
+from ..activity import Activity
 from ..config import CONFIG_DIR
 from .models import Device, DeviceType
 from .registry import DeviceRegistry
@@ -245,13 +246,14 @@ async def _poll_one(registry: DeviceRegistry, device_id: str, driver: TuyaDriver
     try:
         state = await driver.read_state()
     except TuyaUnreachableError as exc:
-        logger.warning("Tuya device %s unreachable: %s", device_id, exc)
-        await registry.set_online(device_id, False)
+        await registry.set_online(device_id, False, str(exc))
         return
     await registry.set_full_state(device_id, state)
 
 
-async def run_tuya_poller(registry: DeviceRegistry, drivers: dict[str, TuyaDriver]) -> None:
+async def run_tuya_poller(
+    registry: DeviceRegistry, drivers: dict[str, TuyaDriver], activity: Activity
+) -> None:
     """Reads each real device's status and pushes it into the registry - catches changes made
     outside Homie (the Tuya app, a physical switch) and, since it polls immediately before its
     first sleep, gives newly-seeded devices their real state right away instead of the blank
@@ -266,4 +268,4 @@ async def run_tuya_poller(registry: DeviceRegistry, drivers: dict[str, TuyaDrive
         await asyncio.gather(
             *(_poll_one(registry, device_id, driver) for device_id, driver in drivers.items())
         )
-        await asyncio.sleep(POLL_SECONDS)
+        await activity.wait_for_next(POLL_SECONDS)

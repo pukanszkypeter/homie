@@ -89,7 +89,7 @@ class DeviceRegistry:
         also marks the device online, since a state report only happens when it answered."""
         return await self._apply_state(device_id, partial_state)
 
-    async def set_online(self, device_id: str, online: bool) -> Device:
+    async def set_online(self, device_id: str, online: bool, reason: str = "") -> Device:
         """Flag reachability. Going offline also forces is_on false - the failure mode this
         matters for is the fixture's mains power being physically cut, not a brief wifi
         hiccup, and a device with no power can't be lit regardless of what its last reading
@@ -101,6 +101,9 @@ class DeviceRegistry:
             device = self.get(device_id)
             if device.online == online:
                 return device
+            if not online:
+                # Only here, on the change - not again for every poll it stays that way.
+                logger.warning("Device %s went offline: %s", device_id, reason or "see above")
             updates: dict[str, Any] = {"online": online}
             if not online and "is_on" in device.state:
                 updates["state"] = {**device.state, "is_on": False}
@@ -112,6 +115,8 @@ class DeviceRegistry:
     async def _apply_state(self, device_id: str, partial_state: dict[str, Any]) -> Device:
         async with self._lock:
             device = self.get(device_id)
+            if not device.online:
+                logger.info("Device %s is back online", device_id)
             updated = device.model_copy(
                 update={"state": {**device.state, **partial_state}, "online": True}
             )

@@ -41,6 +41,7 @@ class SmartThingsTokenProvider:
         self._client_secret = client_secret
         self._cache_file = cache_file
         self._http = httpx.AsyncClient(timeout=15)
+        self._refresh_failed = False
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -71,7 +72,9 @@ class SmartThingsTokenProvider:
                 {"grant_type": "refresh_token", "refresh_token": cache["refresh_token"]}
             )
         except httpx.HTTPStatusError as exc:
-            logger.warning("SmartThings token refresh failed: %s", exc)
+            if not self._refresh_failed:  # once, not for every device on every poll
+                logger.warning("SmartThings token refresh failed: %s", exc)
+            self._refresh_failed = True
             return None
 
     async def _request_token(self, data: dict[str, str]) -> str:
@@ -79,6 +82,7 @@ class SmartThingsTokenProvider:
             TOKEN_URL, data=data, auth=(self._client_id, self._client_secret)
         )
         response.raise_for_status()
+        self._refresh_failed = False
         body = response.json()
         self._save(
             {

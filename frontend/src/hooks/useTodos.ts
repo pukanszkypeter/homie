@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { addTodoTask, completeTodoTask, deleteTodoTask, fetchTodos } from "@/api";
 import type { TodosResponse, TodoTask } from "@/types";
+import { pollWhileVisible } from "@/utils/pollWhileVisible";
 
 const REFRESH_MS = 30 * 1000;
 // Retry quickly while the backend has not loaded its first data, or after a failed request.
@@ -35,30 +36,21 @@ export function useTodos() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
-
     const load = async () => {
       let delay = REFRESH_MS;
       try {
         const next = await fetchTodos();
-        if (cancelled) return;
         setData(next);
         setError(null);
         if (next.status === "loading") delay = RETRY_MS;
       } catch (err) {
-        if (cancelled) return;
         setError(err instanceof Error ? err.message : String(err));
         delay = RETRY_MS;
       }
-      timer = setTimeout(load, delay);
+      return delay;
     };
 
-    load();
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
+    return pollWhileVisible(load);
   }, []);
 
   // Complete and delete update the screen straight away and roll back if the request fails,

@@ -40,6 +40,8 @@ one folder.
 
 - `src/main.tsx`, `src/App.tsx`, `src/router.tsx` - entry point, root, and the
   route table (`/`, `/devices`, `/todos`, `/stats`; unknown paths redirect Home).
+- `src/utils/pollWhileVisible.ts` - used by every hook that refreshes itself: it stops while
+  the page is hidden, which is also how the backend knows nobody is looking.
 - `src/pages/PinPage/` - shown instead of the app until this browser is signed in
   (`src/hooks/useSession.ts`); any 401 from the API brings it back.
 - `src/styles/` - `tokens.css` (colors, spacing, sizes, touch-target size -

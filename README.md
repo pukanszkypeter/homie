@@ -16,7 +16,7 @@ eventually run fullscreen in a tablet's browser (kiosk mode) mounted on a wall.
   lights directly on the LAN, `app/devices/smartthings.py` to Samsung air
   conditioners and a soundbar through SmartThings' cloud API (OAuth). Writes go
   through the driver and the registry stores what the hardware confirmed; a
-  poller per integration keeps the state fresh. The API and frontend don't
+  poller per integration keeps the state fresh while someone has Homie open. The API and frontend don't
   know which kind of device they're talking to.
   Solar production is read straight off a GoodWe inverter on the LAN
   (`app/solar/`, no cloud) every 30 seconds and served at `/api/solar`.

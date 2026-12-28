@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from pathlib import Path
 from typing import Any
 
 import httpx
 from pydantic import BaseModel, TypeAdapter
 
+from ..activity import Activity
 from ..config import CONFIG_DIR
 from .models import Device, DeviceType
 from .registry import DeviceRegistry
@@ -27,6 +29,11 @@ logger = logging.getLogger(__name__)
 SMARTTHINGS_DEVICES_FILE = CONFIG_DIR / "smartthings_devices.json"
 SMARTTHINGS_API = "https://api.smartthings.com/v1"
 POLL_SECONDS = 30
+# With nobody using Homie, once a day is enough to keep the sign-in from expiring.
+IDLE_POLL_SECONDS = 24 * 60 * 60
+# Samsung answers 402 to accounts without a paid API plan (since 2026-12-15). Asking again
+# every 30 seconds won't change that, but an occasional try notices when it's lifted.
+PAYMENT_RETRY_SECONDS = 60 * 60
 REQUEST_TIMEOUT_SECONDS = 10
 # After writing, re-read up to this many extra times (READ_AFTER_WRITE_RETRY_SECONDS apart) if
 # the change hasn't shown up yet - see _read_until_confirmed. 4 retries * 1.5s = 6s worst case
@@ -79,6 +86,7 @@ class SmartThingsDriver:
         # Mirrors TuyaDriver's lock: keeps a write and the read-back that follows it from
         # interleaving with a concurrent poll of the same device.
         self._lock = asyncio.Lock()
+        self._payment_blocked_until = 0.0
 
     async def apply(self, partial_state: dict[str, Any]) -> dict[str, Any]:
         async with self._lock:
@@ -124,6 +132,9 @@ class SmartThingsDriver:
             raise SmartThingsUnreachableError(
                 "Not signed in - run `python -m app.devices.smartthings_login`"
             )
+        # After the token: asking for it is what keeps the sign-in alive.
+        if time.monotonic() < self._payment_blocked_until:
+            raise SmartThingsUnreachableError("SmartThings requires a paid API plan (402)")
         try:
             response = await self._http.request(
                 method,
@@ -132,6 +143,8 @@ class SmartThingsDriver:
                 headers={"Authorization": f"Bearer {token}"},
                 **kwargs,
             )
+            if response.status_code == httpx.codes.PAYMENT_REQUIRED:
+                self._payment_blocked_until = time.monotonic() + PAYMENT_RETRY_SECONDS
             response.raise_for_status()
         except httpx.HTTPError as exc:
             raise SmartThingsUnreachableError(str(exc)) from exc
@@ -307,14 +320,13 @@ async def _poll_one(registry: DeviceRegistry, device_id: str, driver: SmartThing
     try:
         state = await driver.read_state()
     except SmartThingsUnreachableError as exc:
-        logger.warning("SmartThings device %s unreachable: %s", device_id, exc)
-        await registry.set_online(device_id, False)
+        await registry.set_online(device_id, False, str(exc))
         return
     await registry.set_full_state(device_id, state)
 
 
 async def run_smartthings_poller(
-    registry: DeviceRegistry, drivers: dict[str, SmartThingsDriver]
+    registry: DeviceRegistry, drivers: dict[str, SmartThingsDriver], activity: Activity
 ) -> None:
     """Same shape as run_tuya_poller: polls every device concurrently (nothing to serialize
     across different cloud devices) and immediately on startup so newly-seeded devices get real
@@ -323,4 +335,4 @@ async def run_smartthings_poller(
         await asyncio.gather(
             *(_poll_one(registry, device_id, driver) for device_id, driver in drivers.items())
         )
-        await asyncio.sleep(POLL_SECONDS)
+        await activity.wait_for_next(POLL_SECONDS, IDLE_POLL_SECONDS)

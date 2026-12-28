@@ -12,11 +12,15 @@ from typing import Any
 
 import goodwe
 
+from ..activity import Activity
 from .models import SolarResponse
 
 logger = logging.getLogger(__name__)
 
 POLL_SECONDS = 30
+# With nobody using Homie. Not off entirely: the inverter is asleep by the evening, so today's
+# production has to be picked up during the day.
+IDLE_POLL_SECONDS = 15 * 60
 # Covers the library's own retries plus, on a fresh connection, its model detection. Without a
 # cap of our own, an attempt against a sleeping inverter runs for as long as those take.
 READ_TIMEOUT_SECONDS = 10
@@ -81,7 +85,7 @@ class SolarService:
         return True
 
 
-async def run_solar_poller(service: SolarService) -> None:
+async def run_solar_poller(service: SolarService, activity: Activity) -> None:
     while True:
         await service.refresh()
-        await asyncio.sleep(POLL_SECONDS)
+        await activity.wait_for_next(POLL_SECONDS, IDLE_POLL_SECONDS)

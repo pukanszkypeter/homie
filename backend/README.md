@@ -166,6 +166,11 @@ localhost - the Docker image refuses to start that way.
   devices, registers their drivers, then starts the device pollers and the weather
   refresher on startup).
 - `app/auth.py`, `app/api/auth.py` - the PIN check, sessions and lockout, and its routes.
+- `app/activity.py` - polling only while someone is using Homie: any REST request behind the
+  PIN counts as use for 2 minutes. After that the pollers wait for the next one, except the
+  inverter (every 15 minutes, for the day's production) and the Microsoft and SmartThings
+  sign-ins (once a day, so they don't expire).
+- `app/logs.py` - what gets logged: failed requests only, and a problem once when it starts.
 - `app/frontend.py` - serves the built frontend when `HOMIE_FRONTEND_DIR` is set (Docker).
 - `app/api/devices.py` - REST routes.
 - `app/api/weather.py`, `app/api/todos.py` - the weather and todo routes.

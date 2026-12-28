@@ -124,7 +124,8 @@ runs the checks and publishes the image to GHCR (`.github/workflows/image.yml`),
   `SMARTTHINGS_CLIENT_ID`/`SMARTTHINGS_CLIENT_SECRET`, then sign in once:
   `.venv/bin/python -m app.devices.smartthings_login`. After that, `SmartThingsTokenProvider`
   refreshes itself indefinitely as long as it's used at least every 29 days - trivial, since
-  the poller runs continuously. Devices are configured the same shape as Tuya's, in the
+  the poller runs at least once a day. Since 2026-12-15 Samsung answers 402 to accounts
+  without a paid API plan; the driver then retries hourly. Devices are configured the same shape as Tuya's, in the
   gitignored `backend/smartthings_devices.json` (copy `smartthings_devices.example.json`) -
   just `id`/`name`/`room`/`type`/`smartthings_id` (find the id via `GET /v1/devices`).
 - Solar: a GoodWe inverter is read directly on the LAN (`app/solar/`, the `goodwe` library,
@@ -197,6 +198,8 @@ gitignored). Todos setup is in `backend/README.md`; SmartThings setup is above.
 - No general scheduler; background work is an asyncio task started in the lifespan
   (`run_tuya_poller` in `app/devices/tuya.py`, and the weather refresher in
   `app/weather/service.py`). Follow that pattern until something needs real scheduling.
+  Pollers wait with `Activity.wait_for_next` (`app/activity.py`), not a plain sleep, so they
+  rest while nobody has Homie open; in the frontend, refresh with `pollWhileVisible`.
 - Tests cover auth and frontend serving only (`backend/tests/`); add more when touching
   real logic (registry write validation, Graph/budget code).
 - The PIN is served over plain HTTP, so Homie must stay on the LAN (or behind a VPN); never

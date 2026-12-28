@@ -6,12 +6,15 @@ import logging
 
 import httpx
 
+from ..activity import Activity
 from .client import GraphTodoClient, TodoAuthError, TodoNotFoundError, TodoUnavailableError
 from .models import TodoList, TodosResponse, TodosStatus, TodoTask
 
 logger = logging.getLogger(__name__)
 
 REFRESH_INTERVAL_SECONDS = 60
+# With nobody using Homie, once a day is enough to keep the sign-in from expiring.
+IDLE_REFRESH_INTERVAL_SECONDS = 24 * 60 * 60
 
 
 class TodoService:
@@ -22,6 +25,7 @@ class TodoService:
         self._lists: list[TodoList] = []
         self._updated_at: dt.datetime | None = None
         self._status: TodosStatus = "not_configured" if client is None else "loading"
+        self._failing = False
         # Serialises refreshes and writes so a slow refresh cannot overwrite a newer change.
         self._lock = asyncio.Lock()
 
@@ -40,10 +44,13 @@ class TodoService:
                 self._status = "sign_in_required"
                 return
             except (httpx.HTTPError, KeyError, ValueError) as exc:
-                logger.warning("To Do refresh failed: %s", exc)
+                if not self._failing:
+                    logger.warning("To Do refresh failed: %s", exc)
+                self._failing = True
                 if self._updated_at is None:
                     self._status = "unavailable"
                 return
+            self._failing = False
             self._updated_at = dt.datetime.now(dt.UTC)
             self._status = "ok"
 
@@ -100,7 +107,7 @@ class TodoService:
         return self._client
 
 
-async def run_todo_refresher(service: TodoService) -> None:
+async def run_todo_refresher(service: TodoService, activity: Activity) -> None:
     while True:
         await service.refresh()
-        await asyncio.sleep(REFRESH_INTERVAL_SECONDS)
+        await activity.wait_for_next(REFRESH_INTERVAL_SECONDS, IDLE_REFRESH_INTERVAL_SECONDS)

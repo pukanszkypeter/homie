@@ -28,6 +28,7 @@ class TokenProvider:
         self._cache = msal.SerializableTokenCache()
         self._cache_mtime: float | None = None
         self._app: msal.PublicClientApplication | None = None
+        self._refresh_failed = False
 
     def get_token(self) -> str | None:
         """Return a valid access token, or None if nobody is signed in. Blocking."""
@@ -39,12 +40,14 @@ class TokenProvider:
         result = app.acquire_token_silent(SCOPES, account=accounts[0])
         self._save_cache()
         if not result or "access_token" not in result:
-            if result:
+            if result and not self._refresh_failed:
+                self._refresh_failed = True
                 logger.warning(
                     "Microsoft token refresh failed: %s",
                     result.get("error_description") or result.get("error"),
                 )
             return None
+        self._refresh_failed = False
         return result["access_token"]
 
     def sign_in_with_device_code(self, show_message: Callable[[str], None]) -> None:

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, Depends, FastAPI
 
+from .activity import Activity, note_activity
 from .api.auth import router as auth_router
 from .api.costs import router as costs_router
 from .api.devices import router as devices_router
@@ -33,6 +33,7 @@ from .devices.smartthings import (
 from .devices.smartthings_auth import SmartThingsTokenProvider
 from .devices.tuya import build_devices, load_tuya_devices, run_tuya_poller
 from .frontend import FrontendFiles
+from .logs import configure_logging
 from .solar.service import SolarService, run_solar_poller
 from .todos.auth import TokenProvider
 from .todos.cleanup import run_todo_cleanup
@@ -41,7 +42,7 @@ from .todos.service import TodoService, run_todo_refresher
 from .weather.locations import load_locations
 from .weather.service import WeatherService, run_weather_refresher
 
-logging.basicConfig(level=logging.INFO)
+configure_logging()
 
 
 @asynccontextmanager
@@ -52,6 +53,9 @@ async def lifespan(app: FastAPI):
             "Set HOMIE_PIN (6-12 digits) - this server is reachable from the network"
         )
     app.state.auth = PinAuth(settings.homie_pin, SESSION_SECRET_FILE)
+
+    activity = Activity()
+    app.state.activity = activity
 
     engine = create_db_engine()
     migrate(engine)
@@ -105,15 +109,17 @@ async def lifespan(app: FastAPI):
 
     tasks = []
     if tuya_drivers:
-        tasks.append(asyncio.create_task(run_tuya_poller(registry, tuya_drivers)))
+        tasks.append(asyncio.create_task(run_tuya_poller(registry, tuya_drivers, activity)))
     if smartthings_drivers:
-        tasks.append(asyncio.create_task(run_smartthings_poller(registry, smartthings_drivers)))
+        tasks.append(
+            asyncio.create_task(run_smartthings_poller(registry, smartthings_drivers, activity))
+        )
     if weather.locations:
-        tasks.append(asyncio.create_task(run_weather_refresher(weather)))
+        tasks.append(asyncio.create_task(run_weather_refresher(weather, activity)))
     if solar.host:
-        tasks.append(asyncio.create_task(run_solar_poller(solar)))
+        tasks.append(asyncio.create_task(run_solar_poller(solar, activity)))
     if todo_client:
-        tasks.append(asyncio.create_task(run_todo_refresher(todos)))
+        tasks.append(asyncio.create_task(run_todo_refresher(todos, activity)))
         if settings.ms_todo_cleanup_days > 0:
             tasks.append(
                 asyncio.create_task(run_todo_cleanup(todo_client, settings.ms_todo_cleanup_days))
@@ -134,7 +140,7 @@ app = FastAPI(title="Homie API", lifespan=lifespan)
 
 # Everything goes behind the PIN by default: a new router belongs in this list. Only signing in
 # and the health check are open.
-protected = APIRouter(dependencies=[Depends(require_session)])
+protected = APIRouter(dependencies=[Depends(require_session), Depends(note_activity)])
 protected.include_router(costs_router)
 protected.include_router(devices_router)
 protected.include_router(solar_router)

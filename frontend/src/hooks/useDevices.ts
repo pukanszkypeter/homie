@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { connectDeviceStream, fetchDevices, patchDevice } from "../api";
 import type { Device, DeviceState } from "../types";
+import { pollWhileVisible } from "../utils/pollWhileVisible";
+
+// Changes arrive over the WebSocket; this covers any missed while the page was in the
+// background, and tells the backend that someone is still looking.
+const REFRESH_MS = 30 * 1000;
 
 export function useDevices() {
   const [devices, setDevices] = useState<Device[]>([]);
@@ -17,15 +22,20 @@ export function useDevices() {
   const queuedRef = useRef<Record<string, Partial<DeviceState> | undefined>>({});
 
   useEffect(() => {
-    let cancelled = false;
-
-    fetchDevices()
-      .then((initial) => {
-        if (cancelled) return;
-        devicesRef.current = initial;
-        setDevices(initial);
-      })
-      .catch((err) => setError(err.message));
+    const stopPolling = pollWhileVisible(async () => {
+      try {
+        const next = await fetchDevices();
+        if (devicesRef.current.length === 0) setError(null);
+        devicesRef.current = next;
+        setDevices(next);
+      } catch (err) {
+        // With devices on the screen already, the next attempt is soon enough.
+        if (devicesRef.current.length === 0) {
+          setError(err instanceof Error ? err.message : String(err));
+        }
+      }
+      return REFRESH_MS;
+    });
 
     const disconnect = connectDeviceStream((updated) => {
       const next = devicesRef.current.map((d) => (d.id === updated.id ? updated : d));
@@ -34,7 +44,7 @@ export function useDevices() {
     });
 
     return () => {
-      cancelled = true;
+      stopPolling();
       disconnect();
     };
   }, []);

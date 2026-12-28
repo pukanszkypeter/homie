@@ -3,10 +3,18 @@
 # docker-compose.yml in the repo root instead.
 name: homie
 
+# Keeps at most 30 MB of log per container; the oldest part is dropped first.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   app:
     image: ghcr.io/pukanszkypeter/homie:latest
     restart: unless-stopped
+    logging: *logging
     user: "${PUID:-1000}:${PGID:-1000}"
     env_file: .env
     environment:
@@ -22,6 +30,7 @@ services:
   db:
     image: postgres:16
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: homie
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
@@ -40,6 +49,7 @@ services:
   backup:
     image: postgres:16
     restart: unless-stopped
+    logging: *logging
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
       PGHOST: db

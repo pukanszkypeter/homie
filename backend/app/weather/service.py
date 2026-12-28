@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import asyncio
 import datetime as dt
 import logging
 
 import httpx
 
+from ..activity import Activity
 from .client import fetch_weather
 from .models import Location, LocationWeather, WeatherResponse
 
@@ -22,6 +22,7 @@ class WeatherService:
         self.locations = locations
         self._weather: list[LocationWeather] = []
         self._updated_at: dt.datetime | None = None
+        self._failing = False
 
     def get(self) -> WeatherResponse:
         return WeatherResponse(updated_at=self._updated_at, locations=self._weather)
@@ -31,13 +32,18 @@ class WeatherService:
         try:
             self._weather = await fetch_weather(self.locations)
         except (httpx.HTTPError, KeyError, ValueError) as exc:
-            logger.warning("Weather refresh failed: %s", exc)
+            if not self._failing:
+                logger.warning("Weather refresh failed: %s", exc)
+            self._failing = True
             return False
+        self._failing = False
         self._updated_at = dt.datetime.now(dt.UTC)
         return True
 
 
-async def run_weather_refresher(service: WeatherService) -> None:
+async def run_weather_refresher(service: WeatherService, activity: Activity) -> None:
     while True:
         succeeded = await service.refresh()
-        await asyncio.sleep(REFRESH_INTERVAL_SECONDS if succeeded else RETRY_INTERVAL_SECONDS)
+        await activity.wait_for_next(
+            REFRESH_INTERVAL_SECONDS if succeeded else RETRY_INTERVAL_SECONDS
+        )
