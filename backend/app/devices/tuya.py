@@ -25,6 +25,9 @@ logger = logging.getLogger(__name__)
 TUYA_DEVICES_FILE = CONFIG_DIR / "tuya_devices.json"
 POLL_SECONDS = 30
 SOCKET_TIMEOUT_SECONDS = 5
+# The library's default of 5 would keep an attempt (and its write) going in its thread long
+# after READ_TIMEOUT_SECONDS gave up on it.
+SOCKET_RETRIES = 1
 # tinytuya's own socket timeout doesn't reliably fire for every kind of hang (observed one
 # sitting well past it against a real flaky device) - this is a hard backstop above it, at
 # the asyncio level, so one stuck device can never block polling for every device after it
@@ -91,7 +94,7 @@ class TuyaUnreachableError(Exception):
 
 
 class _StatusCall(Protocol):
-    def __call__(self) -> dict[str, Any]: ...
+    def __call__(self) -> dict[str, Any] | None: ...
 
 
 class TuyaDriver:
@@ -100,10 +103,6 @@ class TuyaDriver:
 
     def __init__(self, config: TuyaDeviceConfig) -> None:
         self._config = config
-        self._device = tinytuya.Device(
-            config.tuya_id, config.ip, config.local_key, version=config.version
-        )
-        self._device.set_socketTimeout(SOCKET_TIMEOUT_SECONDS)
         # tinytuya's connection isn't safe for overlapping requests - a client's write landing
         # at the same moment as the poller's periodic read (or two quick writes) can cross
         # wires on the same socket, which surfaces as the device going "unreachable" for no
@@ -131,14 +130,29 @@ class TuyaDriver:
         except TimeoutError as exc:
             raise TuyaUnreachableError(f"timed out after {READ_TIMEOUT_SECONDS}s") from exc
 
+    def _connect(self) -> tinytuya.Device:
+        # A new one per conversation: a timed-out one may still be running in its thread, and
+        # sharing its socket and session key would break the next one too.
+        device = tinytuya.Device(
+            self._config.tuya_id,
+            self._config.ip,
+            self._config.local_key,
+            version=self._config.version,
+        )
+        device.set_socketTimeout(SOCKET_TIMEOUT_SECONDS)
+        device.set_socketRetryLimit(SOCKET_RETRIES)
+        return device
+
     def _apply_sync(self, partial_state: dict[str, Any]) -> dict[str, Any]:
         dps = self._to_dps(partial_state)
         if dps:
-            self._call(lambda: self._device.set_multiple_values(dps))
+            # No reply data is fine here: some devices only acknowledge a write, without
+            # reporting their new state. The read below shows what really happened.
+            self._call(lambda: self._connect().set_multiple_values(dps), may_be_empty=True)
         return self._read_sync()
 
     def _read_sync(self) -> dict[str, Any]:
-        status = self._call(self._device.status)
+        status = self._call(lambda: self._connect().status())
         return self._from_dps(status.get("dps", {}))
 
     # Homie floor per state key - brightness's is 1 (0% is the separate is_on toggle, not a
@@ -190,13 +204,15 @@ class TuyaDriver:
         return round(floor + (device_value - r.min) / (r.max - r.min) * span)
 
     @staticmethod
-    def _call(call: _StatusCall) -> dict[str, Any]:
+    def _call(call: _StatusCall, may_be_empty: bool = False) -> dict[str, Any]:
         # tinytuya raises on some failures (socket errors) and returns an {"Error": ...} dict
         # on others (device rejected the request) - normalize both into one exception type.
         try:
             result = call()
         except Exception as exc:
             raise TuyaUnreachableError(str(exc)) from exc
+        if result is None and may_be_empty:
+            return {}
         if not isinstance(result, dict) or "Error" in result:
             raise TuyaUnreachableError(str(result))
         return result

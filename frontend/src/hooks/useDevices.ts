@@ -46,8 +46,10 @@ export function useDevices() {
       const next = devicesRef.current.map((d) => (d.id === updated.id ? updated : d));
       devicesRef.current = next;
       setDevices(next);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(null);
+    } catch {
+      const name = devicesRef.current.find((d) => d.id === id)?.name ?? id;
+      setError(`${name} didn't respond - try again in a moment`);
     } finally {
       inFlightRef.current[id] = false;
       const queued = queuedRef.current[id];

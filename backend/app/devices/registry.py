@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any, Protocol
 
 from fastapi import WebSocket
 
 from .models import WRITABLE_STATE_KEYS, Device
+
+logger = logging.getLogger(__name__)
 
 
 class UnknownDeviceError(KeyError):
@@ -76,6 +79,7 @@ class DeviceRegistry:
             try:
                 partial_state = await driver.apply(partial_state)
             except Exception as exc:
+                logger.warning("Write to device %s failed: %s", device_id, exc)
                 await self.set_online(device_id, False)
                 raise DeviceUnreachableError(f"{device_id}: {exc}") from exc
         return await self._apply_state(device_id, partial_state)
