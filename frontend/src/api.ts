@@ -15,16 +15,44 @@ import type {
   WeatherResponse,
 } from "./types";
 
-const API_BASE = "http://localhost:8001";
-const WS_URL = "ws://localhost:8001/ws";
+// Addresses are relative: the packaged app serves the page and the API from one place, and in
+// development Vite forwards both to the backend (vite.config.ts).
+let onSignedOut = () => {};
+
+/** Called whenever the backend answers that this browser isn't signed in (anymore). */
+export function setSignedOutHandler(handler: () => void) {
+  onSignedOut = handler;
+}
+
+async function request(path: string, init?: RequestInit): Promise<Response> {
+  const res = await fetch(path, init);
+  if (res.status === 401) onSignedOut();
+  return res;
+}
 
 async function failureMessage(res: Response, fallback: string): Promise<string> {
   const body = await res.json().catch(() => ({}));
   return body.detail ?? `${fallback}: ${res.status}`;
 }
 
+export async function fetchIsSignedIn(): Promise<boolean> {
+  const res = await fetch("/api/auth");
+  if (!res.ok) throw new Error(`Failed to reach Homie: ${res.status}`);
+  return (await res.json()).is_signed_in;
+}
+
+export async function signIn(pin: string): Promise<void> {
+  // Plain fetch: a 401 here means a wrong PIN, not a lost session.
+  const res = await fetch("/api/auth", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pin }),
+  });
+  if (!res.ok) throw new Error(await failureMessage(res, "Failed to sign in"));
+}
+
 async function costsRequest<T>(path: string, fallback: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}/api/costs${path}`, {
+  const res = await request(`/api/costs${path}`, {
     ...init,
     headers: init?.body ? { "Content-Type": "application/json" } : undefined,
   });
@@ -120,13 +148,13 @@ export const deleteCostEntry = (itemId: number, month: string) =>
   });
 
 export async function fetchTodos(): Promise<TodosResponse> {
-  const res = await fetch(`${API_BASE}/api/todos`);
+  const res = await request("/api/todos");
   if (!res.ok) throw new Error(await failureMessage(res, "Failed to fetch todos"));
   return res.json();
 }
 
 export async function addTodoTask(listId: string, title: string): Promise<TodoTask> {
-  const res = await fetch(`${API_BASE}/api/todos/lists/${encodeURIComponent(listId)}/tasks`, {
+  const res = await request(`/api/todos/lists/${encodeURIComponent(listId)}/tasks`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ title }),
@@ -136,8 +164,8 @@ export async function addTodoTask(listId: string, title: string): Promise<TodoTa
 }
 
 export async function completeTodoTask(listId: string, taskId: string): Promise<TodoTask> {
-  const res = await fetch(
-    `${API_BASE}/api/todos/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}`,
+  const res = await request(
+    `/api/todos/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -149,33 +177,33 @@ export async function completeTodoTask(listId: string, taskId: string): Promise<
 }
 
 export async function deleteTodoTask(listId: string, taskId: string): Promise<void> {
-  const res = await fetch(
-    `${API_BASE}/api/todos/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}`,
+  const res = await request(
+    `/api/todos/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(taskId)}`,
     { method: "DELETE" },
   );
   if (!res.ok) throw new Error(await failureMessage(res, "Failed to delete task"));
 }
 
 export async function fetchWeather(): Promise<WeatherResponse> {
-  const res = await fetch(`${API_BASE}/api/weather`);
+  const res = await request("/api/weather");
   if (!res.ok) throw new Error(`Failed to fetch weather: ${res.status}`);
   return res.json();
 }
 
 export async function fetchSolar(): Promise<SolarResponse> {
-  const res = await fetch(`${API_BASE}/api/solar`);
+  const res = await request("/api/solar");
   if (!res.ok) throw new Error(`Failed to fetch solar data: ${res.status}`);
   return res.json();
 }
 
 export async function fetchDevices(): Promise<Device[]> {
-  const res = await fetch(`${API_BASE}/api/devices`);
+  const res = await request("/api/devices");
   if (!res.ok) throw new Error(`Failed to fetch devices: ${res.status}`);
   return res.json();
 }
 
 export async function patchDevice(id: string, state: Partial<DeviceState>): Promise<Device> {
-  const res = await fetch(`${API_BASE}/api/devices/${id}`, {
+  const res = await request(`/api/devices/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ state }),
@@ -193,7 +221,9 @@ export function connectDeviceStream(onDevice: (device: Device) => void): () => v
   let closedByCaller = false;
 
   const connect = () => {
-    socket = new WebSocket(WS_URL);
+    // Spelled out: older tablet browsers don't accept a relative WebSocket address.
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    socket = new WebSocket(`${scheme}://${location.host}/ws`);
     socket.onmessage = (event) => {
       const message = JSON.parse(event.data);
       if (message.type === "device_update") {

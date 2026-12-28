@@ -22,8 +22,8 @@ npm run dev
 
 Serves on http://localhost:8000. The backend must be running on
 http://localhost:8001 for the dashboard to load data (see
-[../backend/README.md](../backend/README.md)) - both the base URL and the
-WebSocket URL are hardcoded in [src/api.ts](src/api.ts).
+[../backend/README.md](../backend/README.md)) - Vite forwards `/api` and `/ws` to it
+(see [vite.config.ts](vite.config.ts)), so the app itself only uses relative addresses.
 
 ## 📜 Scripts
 
@@ -40,6 +40,8 @@ one folder.
 
 - `src/main.tsx`, `src/App.tsx`, `src/router.tsx` - entry point, root, and the
   route table (`/`, `/devices`, `/todos`, `/stats`; unknown paths redirect Home).
+- `src/pages/PinPage/` - shown instead of the app until this browser is signed in
+  (`src/hooks/useSession.ts`); any 401 from the API brings it back.
 - `src/styles/` - `tokens.css` (colors, spacing, sizes, touch-target size -
   the single place to change the theme) and `global.css` (reset and base).
 - `src/layouts/AppShell/` - the frame around every screen: nav area plus the

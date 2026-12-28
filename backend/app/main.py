@@ -4,25 +4,35 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import APIRouter, Depends, FastAPI
 
+from .api.auth import router as auth_router
 from .api.costs import router as costs_router
 from .api.devices import router as devices_router
 from .api.solar import router as solar_router
 from .api.todos import router as todos_router
 from .api.weather import router as weather_router
 from .api.ws import router as ws_router
-from .config import SMARTTHINGS_TOKEN_CACHE_FILE, TOKEN_CACHE_FILE, Settings
+from .auth import PinAuth, require_session
+from .config import (
+    FRONTEND_DIR,
+    SESSION_SECRET_FILE,
+    SMARTTHINGS_TOKEN_CACHE_FILE,
+    TOKEN_CACHE_FILE,
+    Settings,
+)
 from .costs.db import create_db_engine, migrate, session_factory
 from .devices.registry import DeviceRegistry
 from .devices.smartthings import (
     build_devices as build_smartthings_devices,
+)
+from .devices.smartthings import (
     load_smartthings_devices,
     run_smartthings_poller,
 )
 from .devices.smartthings_auth import SmartThingsTokenProvider
 from .devices.tuya import build_devices, load_tuya_devices, run_tuya_poller
+from .frontend import FrontendFiles
 from .solar.service import SolarService, run_solar_poller
 from .todos.auth import TokenProvider
 from .todos.cleanup import run_todo_cleanup
@@ -37,6 +47,11 @@ logging.basicConfig(level=logging.INFO)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = Settings()
+    if settings.homie_require_pin and not settings.homie_pin:
+        raise RuntimeError(
+            "Set HOMIE_PIN (6-12 digits) - this server is reachable from the network"
+        )
+    app.state.auth = PinAuth(settings.homie_pin, SESSION_SECRET_FILE)
 
     engine = create_db_engine()
     migrate(engine)
@@ -117,21 +132,25 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Homie API", lifespan=lifespan)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:8000"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Everything goes behind the PIN by default: a new router belongs in this list. Only signing in
+# and the health check are open.
+protected = APIRouter(dependencies=[Depends(require_session)])
+protected.include_router(costs_router)
+protected.include_router(devices_router)
+protected.include_router(solar_router)
+protected.include_router(todos_router)
+protected.include_router(weather_router)
+protected.include_router(ws_router)
 
-app.include_router(costs_router)
-app.include_router(devices_router)
-app.include_router(solar_router)
-app.include_router(todos_router)
-app.include_router(weather_router)
-app.include_router(ws_router)
+app.include_router(auth_router)
+app.include_router(protected)
 
 
 @app.get("/api/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+# Last, because it answers every path the routes above don't.
+if FRONTEND_DIR:
+    app.mount("/", FrontendFiles(directory=FRONTEND_DIR, html=True))

@@ -1,0 +1,73 @@
+# Homie on a home server (e.g. a NAS): the app, its database and a nightly backup.
+# Setup and updating: README.md next to this file. For development, use the
+# docker-compose.yml in the repo root instead.
+name: homie
+
+services:
+  app:
+    image: ghcr.io/pukanszkypeter/homie:latest
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://homie:${POSTGRES_PASSWORD:?set it in .env}@db:5432/homie
+    ports:
+      - "${HOMIE_PORT:-8000}:8000"
+    volumes:
+      - ./config:/config
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: homie
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: homie
+    # No published port: only the other containers here can reach it.
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: while a new database is being set up it only answers on the local socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U homie -d homie"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Dumps the database at startup and then daily, keeping the last 30 days in ./backups.
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      PGHOST: db
+      PGUSER: homie
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      PGDATABASE: homie
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    init: true
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        umask 077
+        while true; do
+          file="/backups/homie-$$(date +%Y%m%d-%H%M%S).dump"
+          if pg_dump -Fc -f "$$file.part" && mv "$$file.part" "$$file"; then
+            echo "Saved $$file"
+            find /backups -name 'homie-*.dump' -mtime +30 -delete
+            sleep 86400
+          else
+            echo "Backup failed, retrying in 10 minutes" >&2
+            rm -f "$$file.part"
+            sleep 600
+          fi
+        done
+
+volumes:
+  db-data:

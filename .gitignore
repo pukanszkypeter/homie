@@ -5,6 +5,7 @@ backend/.venv/
 backend/__pycache__/
 backend/**/__pycache__/
 *.pyc
+.pytest_cache/
 
 # secrets and personal config (never commit)
 .env
@@ -13,6 +14,7 @@ backend/tuya_devices.json
 backend/smartthings_devices.json
 backend/.msal_token_cache.json
 backend/.smartthings_token_cache.json
+backend/.session_secret
 backend/data/
 
 # frontend

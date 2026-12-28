@@ -16,12 +16,13 @@ from typing import Any, Protocol
 import tinytuya
 from pydantic import BaseModel, TypeAdapter
 
+from ..config import CONFIG_DIR
 from .models import Device, DeviceType
 from .registry import DeviceRegistry
 
 logger = logging.getLogger(__name__)
 
-TUYA_DEVICES_FILE = Path(__file__).resolve().parents[2] / "tuya_devices.json"
+TUYA_DEVICES_FILE = CONFIG_DIR / "tuya_devices.json"
 POLL_SECONDS = 30
 SOCKET_TIMEOUT_SECONDS = 5
 # tinytuya's own socket timeout doesn't reliably fire for every kind of hang (observed one

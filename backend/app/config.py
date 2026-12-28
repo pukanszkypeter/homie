@@ -1,23 +1,40 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import tzlocal
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-TOKEN_CACHE_FILE = BACKEND_DIR / ".msal_token_cache.json"
-SMARTTHINGS_TOKEN_CACHE_FILE = BACKEND_DIR / ".smartthings_token_cache.json"
+# Where the personal, gitignored files live (device lists, locations, sign-in caches). In
+# Docker this is a folder mounted from the host, so they stay out of the image.
+CONFIG_DIR = Path(os.environ.get("HOMIE_CONFIG_DIR") or BACKEND_DIR)
+# The built frontend to serve; unset in development, where Vite serves it.
+FRONTEND_DIR = os.environ.get("HOMIE_FRONTEND_DIR")
+SESSION_SECRET_FILE = CONFIG_DIR / ".session_secret"
+TOKEN_CACHE_FILE = CONFIG_DIR / ".msal_token_cache.json"
+SMARTTHINGS_TOKEN_CACHE_FILE = CONFIG_DIR / ".smartthings_token_cache.json"
 
 
 class Settings(BaseSettings):
     """Secrets and personal config, read from backend/.env (gitignored)."""
 
     model_config = SettingsConfigDict(
-        env_file=BACKEND_DIR / ".env", env_file_encoding="utf-8", extra="ignore"
+        env_file=BACKEND_DIR / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        hide_input_in_errors=True,  # a rejected PIN must not end up in the log
     )
+
+    # 6-12 digits, asked for once per browser. Empty turns the gate off, which is only fine
+    # while the server listens on localhost - the Docker image sets homie_require_pin, so
+    # it refuses to start without one.
+    homie_pin: str = ""
+    homie_require_pin: bool = False
 
     # Matches docker-compose.yml's defaults, so a fresh checkout works with no .env
     # entry once `docker compose up -d` is running. Override if the Postgres this
@@ -48,6 +65,13 @@ class Settings(BaseSettings):
 
     # Delete completed tasks older than this many days from ALL lists, daily. 0 = off.
     ms_todo_cleanup_days: int = 0
+
+    @field_validator("homie_pin")
+    @classmethod
+    def _check_pin(cls, pin: str) -> str:
+        if pin and not (pin.isascii() and pin.isdigit() and 6 <= len(pin) <= 12):
+            raise ValueError("HOMIE_PIN must be 6-12 digits")
+        return pin
 
     @property
     def tzinfo(self) -> dt.tzinfo:

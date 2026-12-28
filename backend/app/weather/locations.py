@@ -5,11 +5,12 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
+from ..config import CONFIG_DIR
 from .models import Location
 
 logger = logging.getLogger(__name__)
 
-LOCATIONS_FILE = Path(__file__).resolve().parents[2] / "locations.json"
+LOCATIONS_FILE = CONFIG_DIR / "locations.json"
 
 
 def load_locations(path: Path = LOCATIONS_FILE) -> list[Location]:

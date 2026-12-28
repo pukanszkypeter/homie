@@ -1,5 +1,5 @@
 # Postgres for Homie's costs data (and later, device persistence - see CLAUDE.md).
-# Runs unchanged on the NAS later; only the host it's started on changes.
+# For development; the server setup is deploy/docker-compose.yml.
 services:
   db:
     image: postgres:16

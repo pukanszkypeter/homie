@@ -10,8 +10,8 @@ live in [README.md](README.md), [backend/README.md](backend/README.md) and
 ## 🚀 Run
 
 Postgres first (`docker-compose.yml`, once), then two terminals (frontend on
-**8000**, backend on **8001**; CORS and the URLs in `frontend/src/api.ts` are
-tied to these):
+**8000**, backend on **8001**; Vite proxies `/api` and `/ws` to the backend, so the
+frontend only uses relative URLs):
 
 ```bash
 docker compose up -d   # Postgres (data/schema persist in a Docker volume)
@@ -19,13 +19,18 @@ cd backend && source .venv/bin/activate && uvicorn app.main:app --reload --port 
 cd frontend && npm run dev
 ```
 
+Deployment (NAS): one Docker image (`Dockerfile`, backend serving the built frontend) plus
+Postgres and a backup container, see [deploy/README.md](deploy/README.md). A push to `main`
+runs the checks and publishes the image to GHCR (`.github/workflows/image.yml`), which is
+**public**: `.dockerignore` is an allowlist, keep it that way.
+
 ## 🧰 Toolchain
 
 - Backend: Python **3.12** (Homebrew, not the macOS system 3.9) in `backend/.venv`,
   FastAPI + uvicorn. Deps pinned in `backend/requirements.txt`.
 - Frontend: Node **24** (Homebrew `node@24`), React + TypeScript + Vite.
 - Python: Ruff for lint + format (config in `backend/pyproject.toml`), Pylance
-  `standard` type checking. Ruff is a VSCode extension, not in the venv.
+  `standard` type checking. Ruff and pytest are in `backend/requirements-dev.txt`.
 - Frontend: oxlint for linting (`npm run lint`), Prettier for formatting
   (`npm run format` / `format:check`). No ESLint on purpose.
 - Editor settings live in `.vscode/` and are committed.
@@ -40,6 +45,9 @@ cd frontend && npm run dev
   API and frontend unaware of which kind they're talking to. There's no seeded mock data
   anymore (removed once the first real devices landed) - `registry.seed([])` if nothing's
   configured yet.
+- Auth: one shared PIN (`HOMIE_PIN`, `app/auth.py`). New routers go into the `protected`
+  router in `app/main.py`, never straight onto `app`; a test checks that nothing else is
+  open. Personal files are found through `CONFIG_DIR` in `app/config.py`, not by path.
 - New domains (todos, budget, voice) get their own router in `backend/app/api/`
   and their own module beside `devices/`.
 - `frontend/src/types.ts` mirrors the backend Pydantic models; update both together.
@@ -189,9 +197,7 @@ gitignored). Todos setup is in `backend/README.md`; SmartThings setup is above.
 - No general scheduler; background work is an asyncio task started in the lifespan
   (`run_tuya_poller` in `app/devices/tuya.py`, and the weather refresher in
   `app/weather/service.py`). Follow that pattern until something needs real scheduling.
-- No tests yet; add them when real logic lands (registry write validation,
-  Graph/budget code).
-- No auth on the API, and it exposes the user's real todos. The server listens on
-  127.0.0.1 only; add the PIN gate (backend-verified, rate-limited) before binding to
-  the LAN or opening it from other devices. See the profiles/roles discussion: start
-  with one PIN, add per-user profiles only when someone needs separate data.
+- Tests cover auth and frontend serving only (`backend/tests/`); add more when touching
+  real logic (registry write validation, Graph/budget code).
+- The PIN is served over plain HTTP, so Homie must stay on the LAN (or behind a VPN); never
+  suggest port-forwarding it. Per-user profiles only when someone needs separate data.

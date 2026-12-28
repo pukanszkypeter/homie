@@ -57,7 +57,10 @@ npm run dev
 ```
 
 Open http://localhost:8000. Backend must be running for the dashboard to
-load data (CORS is currently locked to `localhost:8000`).
+load data (Vite forwards `/api` and `/ws` to it).
+
+To run it permanently on a home server such as a NAS, as one Docker image behind a
+PIN, see [deploy/README.md](deploy/README.md).
 
 ### 🔧 First-time backend setup (already done once, for reference)
 
@@ -86,5 +89,4 @@ app and signing in - is described in [CLAUDE.md](CLAUDE.md).
   text selection, hiding the cursor, screen-always-on).
 - Persistence for devices - state is re-read from the hardware after a backend
   restart, and there is no history (costs are stored in Postgres).
-- Auth - there is none; fine for a LAN-only prototype, not fine once
-  cloud service tokens are involved.
+- Per-user profiles - there is one shared PIN for the whole household.

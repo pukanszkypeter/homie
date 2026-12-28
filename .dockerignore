@@ -1,0 +1,17 @@
+# Allowlist: secrets and personal config sit next to the code in backend/, so nothing gets
+# into the image unless it's named here.
+*
+!backend/requirements.txt
+!backend/alembic.ini
+!backend/app
+!backend/migrations
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig*.json
+!frontend/vite.config.ts
+!frontend/public
+!frontend/src
+**/__pycache__
+**/.DS_Store
+**/.env*

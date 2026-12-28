@@ -82,12 +82,31 @@ source .venv/bin/activate
 uvicorn app.main:app --reload --port 8001
 ```
 
-Serves on http://localhost:8001. CORS is locked to `http://localhost:8000`
-(the frontend dev server) in [app/main.py](app/main.py).
+Serves on http://localhost:8001, on this machine only. The frontend dev server
+forwards `/api` and `/ws` here, so there is no CORS setup.
+
+Tests and linting (both also run on GitHub for every push):
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
+.venv/bin/ruff check . && .venv/bin/ruff format --check .
+```
+
+### 🔒 PIN
+
+With `HOMIE_PIN` set (6-12 digits), everything except `/api/auth` and `/api/health` needs
+a session, REST and WebSocket alike. Signing in sets a cookie that lasts 180 days;
+changing the PIN signs every device out. After 5 wrong PINs, sign-in locks for 30 seconds,
+doubling up to 15 minutes. Without a PIN there is no gate, which is only fine on
+localhost - the Docker image refuses to start that way.
 
 ## 📡 API
 
 - `GET /api/health` - liveness check.
+- `GET /api/auth` - `{"is_signed_in": bool}`; always true when no PIN is set.
+- `POST /api/auth` - sign in with `{"pin": "..."}`. `204` sets the session cookie, `401` is a
+  wrong PIN, `429` means locked (see `Retry-After`).
 - `GET /api/devices` - list all devices.
 - `GET /api/devices/{device_id}` - fetch one device.
 - `PATCH /api/devices/{device_id}` - partial state update, e.g.
@@ -143,9 +162,11 @@ Serves on http://localhost:8001. CORS is locked to `http://localhost:8000`
 
 ## 🗂️ Structure
 
-- `app/main.py` - app setup, CORS, lifespan (seeds the registry with the configured
+- `app/main.py` - app setup, the routes behind the PIN, lifespan (seeds the registry with the configured
   devices, registers their drivers, then starts the device pollers and the weather
   refresher on startup).
+- `app/auth.py`, `app/api/auth.py` - the PIN check, sessions and lockout, and its routes.
+- `app/frontend.py` - serves the built frontend when `HOMIE_FRONTEND_DIR` is set (Docker).
 - `app/api/devices.py` - REST routes.
 - `app/api/weather.py`, `app/api/todos.py` - the weather and todo routes.
 - `app/api/costs.py` - the cost routes.
@@ -157,8 +178,8 @@ Serves on http://localhost:8001. CORS is locked to `http://localhost:8000`
   up with `pg_dump`, e.g. `docker exec homie-db pg_dump -U homie homie > backup.sql`.
   `create_db_engine` also accepts a filesystem path instead of a URL, which creates a
   throwaway SQLite database there - useful in tests, since it needs no server.
-- `app/config.py` - settings read from the gitignored `.env`, and the token
-  cache path.
+- `app/config.py` - settings read from the gitignored `.env`, and where the personal
+  files live (`HOMIE_CONFIG_DIR`, by default this folder).
 - `app/todos/` - the Microsoft To Do domain: `models.py`, `auth.py` (sign-in
   and token cache via MSAL), `client.py` (Graph API calls), `service.py`
   (cache, refresh loop, id validation), `login.py` (the one-time sign-in command),
@@ -204,6 +225,4 @@ use, attribution required - the weather card shows it). Todos through the
 ## 📋 Not built yet
 
 - Persistence for devices (costs already use Postgres).
-- Auth. The API has none and the server only listens on this machine
-  (`127.0.0.1`) by default. Before exposing it to the network (phone, tablet),
-  add a PIN: the todo endpoints hand out your real Microsoft To Do data.
+- Per-user profiles: there is one shared PIN.

@@ -17,13 +17,14 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, TypeAdapter
 
+from ..config import CONFIG_DIR
 from .models import Device, DeviceType
 from .registry import DeviceRegistry
 from .smartthings_auth import SmartThingsTokenProvider
 
 logger = logging.getLogger(__name__)
 
-SMARTTHINGS_DEVICES_FILE = Path(__file__).resolve().parents[2] / "smartthings_devices.json"
+SMARTTHINGS_DEVICES_FILE = CONFIG_DIR / "smartthings_devices.json"
 SMARTTHINGS_API = "https://api.smartthings.com/v1"
 POLL_SECONDS = 30
 REQUEST_TIMEOUT_SECONDS = 10
@@ -43,7 +44,9 @@ class SmartThingsDeviceConfig(BaseModel):
     smartthings_id: str
 
 
-def load_smartthings_devices(path: Path = SMARTTHINGS_DEVICES_FILE) -> list[SmartThingsDeviceConfig]:
+def load_smartthings_devices(
+    path: Path = SMARTTHINGS_DEVICES_FILE,
+) -> list[SmartThingsDeviceConfig]:
     if not path.exists():
         logger.warning(
             "%s not found - copy smartthings_devices.example.json to enable SmartThings devices",
@@ -144,7 +147,11 @@ class SmartThingsDriver:
         commands = []
         if "is_on" in state:
             commands.append(
-                {"component": "main", "capability": "switch", "command": "on" if state["is_on"] else "off"}
+                {
+                    "component": "main",
+                    "capability": "switch",
+                    "command": "on" if state["is_on"] else "off",
+                }
             )
         if "volume" in state:
             commands.append(
@@ -170,7 +177,11 @@ class SmartThingsDriver:
         commands = []
         if "is_on" in state:
             commands.append(
-                {"component": "main", "capability": "switch", "command": "on" if state["is_on"] else "off"}
+                {
+                    "component": "main",
+                    "capability": "switch",
+                    "command": "on" if state["is_on"] else "off",
+                }
             )
         if "mode" in state:
             commands.append(
@@ -287,10 +298,7 @@ def build_devices(
     access token can rotate (see SmartThingsTokenProvider), so each driver fetches a current one
     per-request instead."""
     http = httpx.AsyncClient()
-    devices = [
-        Device(id=c.id, name=c.name, room=c.room, type=c.type, state={})
-        for c in configs
-    ]
+    devices = [Device(id=c.id, name=c.name, room=c.room, type=c.type, state={}) for c in configs]
     drivers = {c.id: SmartThingsDriver(c, http, tokens) for c in configs}
     return devices, drivers, http
 
