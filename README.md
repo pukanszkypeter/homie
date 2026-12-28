@@ -18,6 +18,8 @@ eventually run fullscreen in a tablet's browser (kiosk mode) mounted on a wall.
   through the driver and the registry stores what the hardware confirmed; a
   poller per integration keeps the state fresh. The API and frontend don't
   know which kind of device they're talking to.
+  Solar production is read straight off a GoodWe inverter on the LAN
+  (`app/solar/`, no cloud) every 30 seconds and served at `/api/solar`.
   Weather comes from Open-Meteo (free, no API key): the backend refreshes it
   every 15 minutes for the places in `backend/locations.json` and serves the
   cached result to every client.
@@ -31,8 +33,9 @@ eventually run fullscreen in a tablet's browser (kiosk mode) mounted on a wall.
   its state (a lamp's color temperature and brightness, an AC's mode), and a
   dialog holds the full controls. Each floor has a summary and one control
   that sets all its lit lamps together. Home shows a greeting, clock, a
-  weather card with a switch between the configured cities and a per-floor
-  devices summary.
+  weather card with a switch between the configured cities, a per-floor
+  devices summary and a solar strip (current power, today's and lifetime
+  production).
   The Stats screen charts the monthly costs and is where they are entered.
 
 ## 🚀 Running it

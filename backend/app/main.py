@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .api.costs import router as costs_router
 from .api.devices import router as devices_router
+from .api.solar import router as solar_router
 from .api.todos import router as todos_router
 from .api.weather import router as weather_router
 from .api.ws import router as ws_router
@@ -22,6 +23,7 @@ from .devices.smartthings import (
 )
 from .devices.smartthings_auth import SmartThingsTokenProvider
 from .devices.tuya import build_devices, load_tuya_devices, run_tuya_poller
+from .solar.service import SolarService, run_solar_poller
 from .todos.auth import TokenProvider
 from .todos.cleanup import run_todo_cleanup
 from .todos.client import GraphTodoClient
@@ -71,6 +73,9 @@ async def lifespan(app: FastAPI):
     weather = WeatherService(load_locations())
     app.state.weather = weather
 
+    solar = SolarService(settings.goodwe_host, settings.tzinfo)
+    app.state.solar = solar
+
     todo_client = (
         GraphTodoClient(
             TokenProvider(settings.ms_client_id, TOKEN_CACHE_FILE),
@@ -90,6 +95,8 @@ async def lifespan(app: FastAPI):
         tasks.append(asyncio.create_task(run_smartthings_poller(registry, smartthings_drivers)))
     if weather.locations:
         tasks.append(asyncio.create_task(run_weather_refresher(weather)))
+    if solar.host:
+        tasks.append(asyncio.create_task(run_solar_poller(solar)))
     if todo_client:
         tasks.append(asyncio.create_task(run_todo_refresher(todos)))
         if settings.ms_todo_cleanup_days > 0:
@@ -119,6 +126,7 @@ app.add_middleware(
 
 app.include_router(costs_router)
 app.include_router(devices_router)
+app.include_router(solar_router)
 app.include_router(todos_router)
 app.include_router(weather_router)
 app.include_router(ws_router)

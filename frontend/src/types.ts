@@ -108,6 +108,19 @@ export interface WeatherResponse {
   locations: LocationWeather[];
 }
 
+export type SolarStatus = "not_configured" | "loading" | "ok" | "asleep";
+
+export interface SolarResponse {
+  status: SolarStatus;
+  // When the inverter last answered - null until it has, at least once since the backend started.
+  updated_at: string | null;
+  power_w: number | null;
+  // null once the last reading is from an earlier day.
+  today_kwh: number | null;
+  total_kwh: number | null;
+  temperature_c: number | null;
+}
+
 export type TodosStatus = "not_configured" | "loading" | "sign_in_required" | "ok" | "unavailable";
 
 export interface TodoTask {

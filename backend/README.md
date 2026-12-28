@@ -95,6 +95,10 @@ Serves on http://localhost:8001. CORS is locked to `http://localhost:8000`
   `WRITABLE_STATE_KEYS` (see [app/devices/models.py](app/devices/models.py))
   are accepted per device type. The write goes to the device first and the reply is
   the state the hardware confirmed; an unreachable device answers `502`.
+- `GET /api/solar` - the latest solar reading: `status` (`ok`, `asleep`, `loading`,
+  `not_configured`), `power_w`, `today_kwh`, `total_kwh`, `temperature_c` and
+  `updated_at`. `asleep` means the inverter isn't answering, which is normal at night;
+  `today_kwh` is `null` until the inverter has answered on the current day.
 - `GET /api/todos` - your Microsoft To Do lists with their open tasks (each with an
   optional `due_date` and an `is_recurring` flag), plus a
   `status` (`ok`, `loading`, `sign_in_required`, `not_configured`, `unavailable`).
@@ -159,6 +163,9 @@ Serves on http://localhost:8001. CORS is locked to `http://localhost:8000`
   and token cache via MSAL), `client.py` (Graph API calls), `service.py`
   (cache, refresh loop, id validation), `login.py` (the one-time sign-in command),
   `cleanup.py` (old completed tasks: dry-run command and the daily job).
+- `app/solar/` - solar production from a GoodWe inverter, read over the LAN with the
+  `goodwe` library: `models.py`, `service.py` (cache plus the 30-second poll). Set the
+  inverter's address as `GOODWE_HOST` in `.env`; the route is `app/api/solar.py`.
 - `app/weather/` - the weather domain: `models.py` (Pydantic models),
   `locations.py` (loads `locations.json`), `client.py` (Open-Meteo requests and
   parsing, all locations in one call), `service.py` (cache plus the background

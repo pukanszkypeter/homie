@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     smartthings_client_id: str = ""
     smartthings_client_secret: str = ""
 
+    # Address of a GoodWe solar inverter on the LAN (read locally, no cloud) - give it a DHCP
+    # reservation in the router so this stays valid. Empty disables the integration.
+    goodwe_host: str = ""
+
     ms_client_id: str = ""
     # Comma-separated names of the To Do lists to show. Empty means none: lists that
     # aren't named are never fetched, so private lists stay private.

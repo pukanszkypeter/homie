@@ -46,7 +46,9 @@ one folder.
   content outlet. Switches to a bottom bar under 768px wide.
 - `src/components/` - reusable pieces: `NavRail` (rail on wide areas, bar on
   narrow ones; nav entries live in `navItems.ts`), `Widget` (Home card),
-  `PageHeader`, `DevicesWidget` (Home card: per floor, the temperature, one dot per lamp in
+  `PageHeader`, `SolarStrip` (Home: the inverter's current power, today's and lifetime
+  production, or "Asleep" at night; renders nothing when no inverter is configured),
+  `DevicesWidget` (Home card: per floor, the temperature, one dot per lamp in
   its own color, and what is on), `DeviceTile` (the compact tile on the Devices screen - tap
   toggles, the corner button opens a dialog with the full controls; one tile file per device
   type), `DeviceCard` (those per-type controls shown inside the dialog) and

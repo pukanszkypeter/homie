@@ -119,6 +119,15 @@ cd frontend && npm run dev
   the poller runs continuously. Devices are configured the same shape as Tuya's, in the
   gitignored `backend/smartthings_devices.json` (copy `smartthings_devices.example.json`) -
   just `id`/`name`/`room`/`type`/`smartthings_id` (find the id via `GET /v1/devices`).
+- Solar: a GoodWe inverter is read directly on the LAN (`app/solar/`, the `goodwe` library,
+  UDP port 8899 - no cloud), address in `.env` as `GOODWE_HOST`. It is data only, shown on
+  Home, deliberately not a device on the Devices screen (there's nothing to control). The
+  inverter powers its WiFi dongle from the panels, so it leaves the network every night -
+  "not answering" is reported as `asleep`, never as an error, and its DHCP-assigned address
+  can change unless reserved in the router. There is no energy meter on it: only production
+  is real; the library's `house_consumption` and meter fields are placeholders, don't show
+  them. The library's broadcast discovery (`search_inverters`) doesn't work from macOS on
+  this network - connect by address.
 - Todos: Microsoft To Do is the source of truth (accessible everywhere, shared lists
   with other people); Homie is a wall view plus quick add/complete/delete, not a
   replacement. The backend caches open tasks only and validates list/task ids against

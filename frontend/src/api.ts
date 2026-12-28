@@ -9,6 +9,7 @@ import type {
   CostYear,
   Device,
   DeviceState,
+  SolarResponse,
   TodosResponse,
   TodoTask,
   WeatherResponse,
@@ -158,6 +159,12 @@ export async function deleteTodoTask(listId: string, taskId: string): Promise<vo
 export async function fetchWeather(): Promise<WeatherResponse> {
   const res = await fetch(`${API_BASE}/api/weather`);
   if (!res.ok) throw new Error(`Failed to fetch weather: ${res.status}`);
+  return res.json();
+}
+
+export async function fetchSolar(): Promise<SolarResponse> {
+  const res = await fetch(`${API_BASE}/api/solar`);
+  if (!res.ok) throw new Error(`Failed to fetch solar data: ${res.status}`);
   return res.json();
 }
 
